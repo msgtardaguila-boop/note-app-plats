@@ -1,18 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { initializeApp } from "firebase/app";
-import { 
-  getFirestore, 
-  collection, 
-  addDoc, 
-  deleteDoc, 
-  doc, 
-  onSnapshot 
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  deleteDoc,
+  updateDoc,
+  doc,
+  onSnapshot,
+  orderBy,
+  query
 } from "firebase/firestore";
-import { Plus, Trash2, Pin } from 'lucide-react';
 
-// --- FIREBASE CONFIGURATION ---
-// PAALALA: Palitan ang config na ito ng galing sa iyong Firebase Console
-// para gumana ang pag-save ng data sa sarili mong database.
 const firebaseConfig = {
   apiKey: "AIzaSyADwlTce5xQXexmHW3ZdkVD7g0pGDkREtA",
   authDomain: "note-app-d02c7.firebaseapp.com",
@@ -23,120 +22,192 @@ const firebaseConfig = {
   measurementId: "G-KMW4PX7EZS"
 };
 
-// Initialize Firebase sa loob ng iisang file para iwas sa "Could not resolve" error
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-export default function App() {
-  const [notes, setNotes] = useState([]);
-  const [newNote, setNewNote] = useState("");
+function formatDate(ts) {
+  if (!ts) return '';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('en-PH', {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
 
-  // Kumuha ng data mula sa Firestore sa real-time
+function NoteCard({ note, onDelete, onEdit }) {
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(note.text);
+  const ref = useRef(null);
+
   useEffect(() => {
-    // Sinisiguro natin na may valid na projectId bago mag-subscribe
-    if (firebaseConfig.projectId === "IYONG_PROJECT_ID") {
-      console.warn("Paalala: Hindi pa napapalitan ang Firebase Config sa src/App.jsx");
-      return;
+    if (editing && ref.current) {
+      ref.current.focus();
+      const len = ref.current.value.length;
+      ref.current.setSelectionRange(len, len);
     }
+  }, [editing]);
 
-    const unsubscribe = onSnapshot(collection(db, "notes"), (snapshot) => {
-      const data = snapshot.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      }));
-      setNotes(data);
-    }, (error) => {
-      console.error("Firestore Error:", error);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  // Function para magdagdag ng note
-  const handleAddNote = async (e) => {
-    e.preventDefault();
-    if (!newNote.trim()) return;
-
-    try {
-      await addDoc(collection(db, "notes"), {
-        text: newNote,
-        color: ['#fff9c4', '#ffccbc', '#c8e6c9', '#b3e5fc'][Math.floor(Math.random() * 4)],
-        createdAt: new Date()
-      });
-      setNewNote("");
-    } catch (err) {
-      console.error("Error adding note:", err);
-    }
+  const save = async () => {
+    if (!editText.trim()) return;
+    await onEdit(note.id, editText.trim());
+    setEditing(false);
   };
 
-  // Function para magbura ng note
-  const handleDelete = async (id) => {
-    try {
-      await deleteDoc(doc(db, "notes", id));
-    } catch (err) {
-      console.error("Error deleting note:", err);
-    }
-  };
+  const cancel = () => { setEditText(note.text); setEditing(false); };
 
   return (
-    <div className="min-h-screen bg-orange-50 p-6 font-sans">
-      <div className="max-w-4xl mx-auto">
-        <header className="text-center mb-10">
-          <h1 className="text-5xl font-black text-amber-900 mb-6 drop-shadow-sm">
-            PLAT NOTES
-          </h1>
-          
-          <form onSubmit={handleAddNote} className="flex gap-2 bg-white p-3 rounded-2xl shadow-xl border-2 border-amber-200">
-            <input 
-              type="text" 
-              value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
-              placeholder="Ano ang nasa isip mo?..."
-              className="flex-1 p-3 outline-none text-lg bg-transparent"
+    <article className="note">
+      <div className="note-lines" aria-hidden="true">
+        {Array.from({ length: 8 }).map((_, i) => <div key={i} className="note-line" />)}
+      </div>
+
+      <div className="note-body">
+        {editing ? (
+          <>
+            <textarea
+              ref={ref}
+              className="note-edit"
+              value={editText}
+              onChange={e => setEditText(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save();
+                if (e.key === 'Escape') cancel();
+              }}
+              rows={4}
             />
-            <button 
-              type="submit"
-              className="bg-amber-600 hover:bg-amber-700 text-white px-8 py-3 rounded-xl font-bold transition-all flex items-center gap-2"
-            >
-              <Plus size={24} /> I-save
-            </button>
-          </form>
+            <div className="note-edit-actions">
+              <button className="btn-save" onClick={save}>Save</button>
+              <button className="btn-cancel" onClick={cancel}>Cancel</button>
+            </div>
+          </>
+        ) : (
+          <p className="note-text" onDoubleClick={() => setEditing(true)}>
+            {note.text}
+          </p>
+        )}
+      </div>
+
+      <footer className="note-footer">
+        <time className="note-time">{formatDate(note.createdAt)}</time>
+        <div className="note-actions">
+          <button className="action-btn" onClick={() => setEditing(true)} title="Edit">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </button>
+          <button className="action-btn delete" onClick={() => onDelete(note.id)} title="Delete">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+export default function App() {
+  const [notes, setNotes] = useState([]);
+  const [text, setText] = useState('');
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const q = query(collection(db, 'notes'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(q, snap => {
+      setNotes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    }, err => { console.error(err); setLoading(false); });
+    return () => unsub();
+  }, []);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    await addDoc(collection(db, 'notes'), { text: text.trim(), createdAt: new Date() });
+    setText('');
+    inputRef.current?.focus();
+  };
+
+  const handleDelete = async (id) => {
+    await deleteDoc(doc(db, 'notes', id));
+  };
+
+  const handleEdit = async (id, newText) => {
+    await updateDoc(doc(db, 'notes', id), { text: newText });
+  };
+
+  const filtered = notes.filter(n =>
+    n.text?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="app">
+      <div className="grain" aria-hidden="true" />
+
+      <div className="wrap">
+        <header className="header">
+          <div className="header-left">
+            <h1 className="brand">notes.</h1>
+            <span className="count">{notes.length} total</span>
+          </div>
+          <div className="search-box">
+            <svg className="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              className="search-input"
+              type="text"
+              placeholder="Search…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            {search && (
+              <button className="search-clear" onClick={() => setSearch('')}>×</button>
+            )}
+          </div>
         </header>
 
-        <main className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {notes.length === 0 && (
-            <div className="col-span-full text-center py-20 bg-white/50 rounded-3xl border-4 border-dashed border-amber-200">
-              <p className="text-amber-800/40 text-xl italic font-medium">Wala pang nakasulat na notes...</p>
+        <form className="compose" onSubmit={handleAdd}>
+          <div className="compose-paper">
+            <div className="compose-lines" aria-hidden="true">
+              {Array.from({ length: 3 }).map((_, i) => <div key={i} className="note-line" />)}
+            </div>
+            <input
+              ref={inputRef}
+              className="compose-input"
+              type="text"
+              placeholder="Write a new note…"
+              value={text}
+              onChange={e => setText(e.target.value)}
+            />
+          </div>
+          <button className="compose-btn" type="submit" disabled={!text.trim()}>
+            Add
+          </button>
+        </form>
+
+        <main className="notes">
+          {loading && (
+            <div className="status">
+              <span className="dot" /><span className="dot" /><span className="dot" />
             </div>
           )}
 
-          {notes.map((note) => (
-            <div 
-              key={note.id}
-              style={{ backgroundColor: note.color }}
-              className="aspect-square p-6 shadow-2xl relative transform -rotate-1 hover:rotate-0 transition-all duration-300 group hover:-translate-y-2"
-            >
-              {/* Pin design */}
-              <div className="absolute -top-4 left-1/2 -translate-x-1/2 text-red-600">
-                <Pin size={32} fill="currentColor" />
-              </div>
-
-              <div className="flex justify-end mb-4">
-                <button 
-                  onClick={() => handleDelete(note.id)}
-                  className="text-black/20 hover:text-red-600 transition-colors p-1"
-                >
-                  <Trash2 size={20} />
-                </button>
-              </div>
-
-              <p className="text-gray-800 text-xl font-medium leading-relaxed break-words">
-                {note.text}
+          {!loading && filtered.length === 0 && (
+            <div className="status">
+              <p className="empty">
+                {search ? `Nothing found for "${search}"` : 'No notes yet — write something.'}
               </p>
+            </div>
+          )}
 
-              <div className="absolute bottom-4 left-6 text-[10px] font-mono text-black/20">
-                REF: {note.id.toUpperCase().slice(0,8)}
-              </div>
+          {filtered.map((note, i) => (
+            <div key={note.id} className="note-row" style={{ animationDelay: `${i * 0.04}s` }}>
+              <NoteCard note={note} onDelete={handleDelete} onEdit={handleEdit} />
             </div>
           ))}
         </main>
