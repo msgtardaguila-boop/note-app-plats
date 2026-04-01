@@ -1,15 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { initializeApp } from "firebase/app";
 import {
-  getFirestore,
-  collection,
-  addDoc,
-  deleteDoc,
-  updateDoc,
-  doc,
-  onSnapshot,
-  orderBy,
-  query
+  getFirestore, collection, addDoc, deleteDoc,
+  updateDoc, doc, onSnapshot, orderBy, query
 } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -19,90 +12,89 @@ const firebaseConfig = {
   storageBucket: "note-app-d02c7.firebasestorage.app",
   messagingSenderId: "175635778239",
   appId: "1:175635778239:web:e93b9aaefac5a114a8d40a",
-  measurementId: "G-KMW4PX7EZS"
 };
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+const TAGS = ['Personal', 'Work', 'Ideas', 'Important'];
+const TAG_COLORS = {
+  Personal: '#c8a97a', Work: '#7a9ec8', Ideas: '#9ac87a', Important: '#c87a7a'
+};
+
 function formatDate(ts) {
   if (!ts) return '';
   const d = ts.toDate ? ts.toDate() : new Date(ts);
-  return d.toLocaleDateString('en-PH', {
-    month: 'short', day: 'numeric', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
+  return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function NoteCard({ note, onDelete, onEdit }) {
+function NoteCard({ note, onDelete, onEdit, onPin, onTag }) {
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(note.text);
   const ref = useRef(null);
 
-  useEffect(() => {
-    if (editing && ref.current) {
-      ref.current.focus();
-      const len = ref.current.value.length;
-      ref.current.setSelectionRange(len, len);
-    }
-  }, [editing]);
+  useEffect(() => { if (editing && ref.current) ref.current.focus(); }, [editing]);
 
   const save = async () => {
     if (!editText.trim()) return;
     await onEdit(note.id, editText.trim());
     setEditing(false);
   };
-
   const cancel = () => { setEditText(note.text); setEditing(false); };
 
   return (
-    <article className="note">
-      <div className="note-lines" aria-hidden="true">
-        {Array.from({ length: 8 }).map((_, i) => <div key={i} className="note-line" />)}
+    <article className={`note ${note.pinned ? 'pinned' : ''}`}>
+      {note.pinned && <div className="pin-badge">📌 Pinned</div>}
+
+      <div className="note-head">
+        <div>
+          {note.tag && (
+            <span className="tag" style={{
+              background: TAG_COLORS[note.tag] + '22',
+              color: TAG_COLORS[note.tag],
+              border: `1px solid ${TAG_COLORS[note.tag]}55`
+            }}>{note.tag}</span>
+          )}
+        </div>
+        <div className="note-ctrl">
+          <button className="ctrl" onClick={() => onPin(note.id, !note.pinned)} title="Pin">
+            {note.pinned ? '📌' : '📍'}
+          </button>
+          <div className="tag-wrap">
+            <button className="ctrl" title="Tag">🏷️</button>
+            <div className="tag-drop">
+              <button onClick={() => onTag(note.id, null)} className="tag-opt">— None</button>
+              {TAGS.map(t => (
+                <button key={t} onClick={() => onTag(note.id, t)} className="tag-opt"
+                  style={{ color: TAG_COLORS[t] }}>{t}</button>
+              ))}
+            </div>
+          </div>
+          <button className="ctrl" onClick={() => setEditing(true)} title="Edit">✏️</button>
+          <button className="ctrl del" onClick={() => onDelete(note.id)} title="Delete">🗑️</button>
+        </div>
       </div>
 
       <div className="note-body">
         {editing ? (
           <>
-            <textarea
-              ref={ref}
-              className="note-edit"
-              value={editText}
+            <textarea ref={ref} className="note-edit" value={editText} rows={4}
               onChange={e => setEditText(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save();
-                if (e.key === 'Escape') cancel();
-              }}
-              rows={4}
+              onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); if (e.key === 'Escape') cancel(); }}
             />
-            <div className="note-edit-actions">
+            <div className="edit-row">
               <button className="btn-save" onClick={save}>Save</button>
               <button className="btn-cancel" onClick={cancel}>Cancel</button>
             </div>
           </>
         ) : (
-          <p className="note-text" onDoubleClick={() => setEditing(true)}>
-            {note.text}
-          </p>
+          <p className="note-text" onDoubleClick={() => setEditing(true)}>{note.text}</p>
         )}
       </div>
 
-      <footer className="note-footer">
-        <time className="note-time">{formatDate(note.createdAt)}</time>
-        <div className="note-actions">
-          <button className="action-btn" onClick={() => setEditing(true)} title="Edit">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-            </svg>
-          </button>
-          <button className="action-btn delete" onClick={() => onDelete(note.id)} title="Delete">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-              <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/>
-            </svg>
-          </button>
-        </div>
+      <footer className="note-foot">
+        <time>{formatDate(note.createdAt)}</time>
+        <span className="ccount">{note.text?.length} chars</span>
       </footer>
     </article>
   );
@@ -111,103 +103,122 @@ function NoteCard({ note, onDelete, onEdit }) {
 export default function App() {
   const [notes, setNotes] = useState([]);
   const [text, setText] = useState('');
+  const [tag, setTag] = useState('');
   const [search, setSearch] = useState('');
+  const [filterTag, setFilterTag] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
+  const [dark, setDark] = useState(false);
   const [loading, setLoading] = useState(true);
-  const inputRef = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }, [dark]);
 
   useEffect(() => {
     const q = query(collection(db, 'notes'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(q, snap => {
+    return onSnapshot(q, snap => {
       setNotes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
     }, err => { console.error(err); setLoading(false); });
-    return () => unsub();
   }, []);
 
   const handleAdd = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    await addDoc(collection(db, 'notes'), { text: text.trim(), createdAt: new Date() });
-    setText('');
-    inputRef.current?.focus();
+    if (!text.trim() || text.length > 500) return;
+    await addDoc(collection(db, 'notes'), { text: text.trim(), tag: tag || null, pinned: false, createdAt: new Date() });
+    setText(''); setTag('');
   };
 
-  const handleDelete = async (id) => {
-    await deleteDoc(doc(db, 'notes', id));
-  };
+  const handleDelete = (id) => deleteDoc(doc(db, 'notes', id));
+  const handleEdit = (id, t) => updateDoc(doc(db, 'notes', id), { text: t });
+  const handlePin = (id, pinned) => updateDoc(doc(db, 'notes', id), { pinned });
+  const handleTag = (id, t) => updateDoc(doc(db, 'notes', id), { tag: t });
 
-  const handleEdit = async (id, newText) => {
-    await updateDoc(doc(db, 'notes', id), { text: newText });
-  };
-
-  const filtered = notes.filter(n =>
-    n.text?.toLowerCase().includes(search.toLowerCase())
+  let filtered = notes.filter(n =>
+    n.text?.toLowerCase().includes(search.toLowerCase()) &&
+    (filterTag ? n.tag === filterTag : true)
   );
+  if (sortBy === 'oldest') filtered = [...filtered].reverse();
+  if (sortBy === 'az') filtered = [...filtered].sort((a, b) => a.text?.localeCompare(b.text));
+  if (sortBy === 'pinned') filtered = [...filtered].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 
   return (
     <div className="app">
-      <div className="grain" aria-hidden="true" />
-
+      <div className="bg-grad" />
       <div className="wrap">
+
         <header className="header">
-          <div className="header-left">
-            <h1 className="brand">notes.</h1>
-            <span className="count">{notes.length} total</span>
+          <div>
+            <h1 className="brand">Sean <span>Notes</span></h1>
+            <p className="tagline">Your thoughts, your space.</p>
           </div>
-          <div className="search-box">
-            <svg className="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input
-              className="search-input"
-              type="text"
-              placeholder="Search…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            {search && (
-              <button className="search-clear" onClick={() => setSearch('')}>×</button>
-            )}
-          </div>
+          <button className="theme-btn" onClick={() => setDark(!dark)}>
+            {dark ? '☀️ Light Mode' : '🌙 Dark Mode'}
+          </button>
         </header>
 
+        <div className="stats-row">
+          <div className="stat"><b>{notes.length}</b><span>Notes</span></div>
+          <div className="stat"><b>{notes.filter(n => n.pinned).length}</b><span>Pinned</span></div>
+          <div className="stat"><b>{TAGS.filter(t => notes.some(n => n.tag === t)).length}</b><span>Tags Used</span></div>
+          <div className="stat"><b>{notes.reduce((a, n) => a + (n.text?.length || 0), 0)}</b><span>Total Chars</span></div>
+        </div>
+
         <form className="compose" onSubmit={handleAdd}>
-          <div className="compose-paper">
-            <div className="compose-lines" aria-hidden="true">
-              {Array.from({ length: 3 }).map((_, i) => <div key={i} className="note-line" />)}
+          <textarea className="compose-ta" rows={3}
+            placeholder="What's on your mind, Sean?  (Ctrl+Enter to save)"
+            value={text} onChange={e => setText(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleAdd(e); }}
+          />
+          <div className="compose-foot">
+            <div className="compose-left">
+              <select className="tag-sel" value={tag} onChange={e => setTag(e.target.value)}>
+                <option value="">🏷️ No Tag</option>
+                {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+              <span className={`len ${text.length > 500 ? 'over' : ''}`}>{text.length}/500</span>
             </div>
-            <input
-              ref={inputRef}
-              className="compose-input"
-              type="text"
-              placeholder="Write a new note…"
-              value={text}
-              onChange={e => setText(e.target.value)}
-            />
+            <button className="add-btn" type="submit" disabled={!text.trim() || text.length > 500}>
+              + Add Note
+            </button>
           </div>
-          <button className="compose-btn" type="submit" disabled={!text.trim()}>
-            Add
-          </button>
         </form>
 
-        <main className="notes">
-          {loading && (
-            <div className="status">
-              <span className="dot" /><span className="dot" /><span className="dot" />
-            </div>
-          )}
+        <div className="toolbar">
+          <div className="search-box">
+            <span>🔍</span>
+            <input className="search-in" type="text" placeholder="Search…"
+              value={search} onChange={e => setSearch(e.target.value)} />
+            {search && <button className="x-btn" onClick={() => setSearch('')}>×</button>}
+          </div>
+          <div className="tool-right">
+            <select className="sel" value={filterTag} onChange={e => setFilterTag(e.target.value)}>
+              <option value="">All Tags</option>
+              {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <select className="sel" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="az">A → Z</option>
+              <option value="pinned">Pinned First</option>
+            </select>
+          </div>
+        </div>
 
+        <div className="results-label">
+          {!loading && <span>{filtered.length} {filtered.length === 1 ? 'note' : 'notes'}{search ? ` for "${search}"` : ''}</span>}
+        </div>
+
+        <main className="notes">
+          {loading && <div className="status"><span className="dot"/><span className="dot"/><span className="dot"/></div>}
           {!loading && filtered.length === 0 && (
             <div className="status">
-              <p className="empty">
-                {search ? `Nothing found for "${search}"` : 'No notes yet — write something.'}
-              </p>
+              <p className="empty">{search ? `Nothing for "${search}"` : 'No notes yet — write something!'}</p>
             </div>
           )}
-
           {filtered.map((note, i) => (
             <div key={note.id} className="note-row" style={{ animationDelay: `${i * 0.04}s` }}>
-              <NoteCard note={note} onDelete={handleDelete} onEdit={handleEdit} />
+              <NoteCard note={note} onDelete={handleDelete} onEdit={handleEdit} onPin={handlePin} onTag={handleTag} />
             </div>
           ))}
         </main>
